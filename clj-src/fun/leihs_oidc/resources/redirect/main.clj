@@ -8,6 +8,7 @@
     [cuerdas.core :as string :refer [lower split]]
     [fun.leihs-oidc.config-file :refer [redirect-url client-id client-secret]]
     [fun.leihs-oidc.constants :as constants]
+    [fun.leihs-oidc.leihs.return-address :as return-address]
     [fun.leihs-oidc.leihs.user :as leihs-user]
     [fun.leihs-oidc.leihs.affiliations-groups :as leihs-affiliations-groups]
     [fun.leihs-oidc.nonces :as nonces]
@@ -75,7 +76,8 @@
            :as state} (as-> state-token state
                         (jwt/my-unsign state)
                         (assoc state :leihs-data
-                               (jwt/leihs-unsign (:sign_in_request_token state))))
+                               (return-address/validate!
+                                 (jwt/leihs-unsign (:sign_in_request_token state)))))
           _ (info 'redirect state)
           {token-resp-body :body :as token-resp} (request-token code)
           _ (reset! last-token-response-body* token-resp-body)

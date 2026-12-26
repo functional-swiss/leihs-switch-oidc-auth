@@ -6,6 +6,7 @@
     [cuerdas.core :as string :refer [lower split]]
     [fun.leihs-oidc.utils.jwt :as jwt]
     [fun.leihs-oidc.config-file :as config]
+    [fun.leihs-oidc.leihs.return-address :as return-address]
     [fun.leihs-oidc.nonces :as nonces]
     [fun.leihs-oidc.remote-openid-config :as remote-openid-config]
     [fun.leihs-oidc.utils.core :refer [keyword presence str]]
@@ -42,7 +43,7 @@
                 request-method :request-method :as request}]
   (try
     (reset! last-sign-in-request* request)
-    (let [leihs-data (jwt/leihs-unsign token)
+    (let [leihs-data (return-address/validate! (jwt/leihs-unsign token))
           nonce (nonces/create)
           _ (info 'sign-in-request leihs-data)
           _ (reset! last-leihs-data* leihs-data)

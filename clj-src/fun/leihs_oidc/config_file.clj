@@ -56,6 +56,12 @@
   (str (get-in-presence! @config* [:service :external-base-url])
        (path :redirect {:id (get-in-presence! @config* [:service :id])})))
 
+(defn allowed-base-urls
+  "The addresses at which users open leihs. The default is external-base-url."
+  []
+  (or (some->> (get-in @config* [:service :allowed-base-urls]) (keep presence) seq vec)
+      [(get-in-presence! @config* [:service :external-base-url])]))
+
 (defn leihs-remote-pub-key []
   (get-in-presence! @config* [:leihs :remote-key-pair :public-key]))
 
