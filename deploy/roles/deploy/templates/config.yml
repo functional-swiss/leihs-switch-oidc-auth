@@ -7,6 +7,9 @@ service:
   id: {{leihs_switch_oidc_id}}
   # e.g. https://myorg.leihs.app
   external-base-url: '{{leihs_switch_oidc_external_base_url}}'
+  # the addresses at which users open leihs; after a sign-in, users and API
+  # requests go to these addresses only
+  allowed-base-urls: {{ leihs_switch_oidc_allowed_base_urls | default([leihs_switch_oidc_external_base_url]) | to_json }}
 
 oidc:
   client-id: {{leihs_switch_oidc_client_id}}

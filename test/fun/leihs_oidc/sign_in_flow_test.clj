@@ -10,6 +10,7 @@
     [clojure.java.io :as io]
     [clojure.string :as string]
     [clojure.test :refer [deftest is testing use-fixtures]]
+    [fun.leihs-oidc.config-file :as config-file]
     [fun.leihs-oidc.http.server :as server]
     [fun.leihs-oidc.run :as run]
     [org.httpkit.server :as http-kit]
@@ -87,7 +88,8 @@
 
 (defn- config-yaml []
   (yaml/generate-string
-    {:service {:id "example" :external-base-url "https://leihs.example.org"}
+    {:service {:id "example" :external-base-url "https://leihs.example.org"
+               :allowed-base-urls [(stub-url)]}
      :oidc {:client-id "client" :client-secret "secret"
             :config-url (stub-url "/openid-configuration")
             :scope "openid profile"}
@@ -212,3 +214,47 @@
 (deftest sign-in-request-with-foreign-signature
   (is (= 500 (:status (sign-in (jwt/sign {:email "zoe@example.org"}
                                          (.getPrivate service-keys) {:alg :es256}))))))
+
+(def foreign-addresses
+  [{:server_base_url "https://other.example.org"}
+   {:server_base_url "http://localhost:1"}
+   {:server_base_url "//localhost"}
+   {:server_base_url "javascript:alert(1)"}
+   {:server_base_url ""}
+   {:server_base_url nil}
+   {:path "0/"}
+   {:path "@other.example/"}
+   {:path ".other.example/"}])
+
+(deftest foreign-return-address
+  (testing "is refused before the user goes to the provider"
+    (doseq [claims foreign-addresses]
+      (let [response (sign-in (leihs-token claims))]
+        (is (= 500 (:status response)) claims)
+        (is (nil? (get-in response [:headers "Location"])) claims))))
+  (testing "gets neither a request with the API token nor the signed result"
+    (let [{:strs [nonce]} (location-params (sign-in (leihs-token {})))]
+      (provider-answers-with! {:nonce nonce} idp-keys)
+      (doseq [claims [{:server_base_url (str "http://127.0.0.1:" @stub-port*)}
+                      {:path "@other.example/"}]]
+        (let [response (redirect (jwt/sign {:sign_in_request_token (leihs-token claims)}
+                                           (.getPrivate service-keys) {:alg :es256}))]
+          (is (= 500 (:status response)) claims)
+          (is (nil? (get-in response [:headers "Location"])) claims)))
+      (is (empty? @leihs-requests*)))))
+
+(deftest allowed-base-urls
+  (let [config @config-file/config*
+        status-for (fn [service base-url]
+                     (reset! config-file/config* (update config :service merge service))
+                     (:status (sign-in (leihs-token {:server_base_url base-url}))))]
+    (try
+      (testing "the default is external-base-url"
+        (is (= 302 (status-for {:allowed-base-urls nil} "https://leihs.example.org")))
+        (is (= 500 (status-for {:allowed-base-urls nil} (stub-url)))))
+      (testing "the list replaces the default"
+        (let [service {:allowed-base-urls ["https://lending.example.org" "https://LEIHS.example.org:443/"]}]
+          (is (= 302 (status-for service "https://lending.example.org")))
+          (is (= 302 (status-for service "https://leihs.example.org")))
+          (is (= 500 (status-for service (stub-url))))))
+      (finally (reset! config-file/config* config)))))
